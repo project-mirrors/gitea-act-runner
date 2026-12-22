@@ -65,6 +65,9 @@ func (*LinuxContainerEnvironmentExtensions) JoinPathVariable(paths ...string) st
 // DefaultToolCache is where the runner mounts the tool cache inside job containers.
 const DefaultToolCache = "/opt/hostedtoolcache"
 
+// RunnerTemp avoids /var/run, a symlink in most images, as tools compare real paths.
+const RunnerTemp = "/__runner/temp"
+
 type runnerArchKey struct{}
 
 func WithRunnerArch(ctx context.Context) context.Context { // shares one architecture lookup per run
@@ -100,7 +103,7 @@ func (*LinuxContainerEnvironmentExtensions) GetRunnerContext(ctx context.Context
 	return map[string]any{
 		"os":         "Linux",
 		"arch":       cachedRunnerArch(ctx),
-		"temp":       "/tmp",
+		"temp":       RunnerTemp,
 		"tool_cache": DefaultToolCache,
 	}
 }

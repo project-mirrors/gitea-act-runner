@@ -99,7 +99,7 @@ func maybeCopyToActionDir(ctx context.Context, step actionStep, actionDir, actio
 		containerActionDirCopy += `/`
 	}
 
-	unlock, err := git.AcquireCloneLock(ctx, actionDir)
+	unlock, err := git.AcquireCloneReadLock(ctx, actionDir)
 	if err != nil {
 		return err
 	}
@@ -181,6 +181,7 @@ func runActionScript(ctx context.Context, step actionStep, actionDir, script str
 	rc := step.getRunContext()
 	env := step.getEnv()
 	rc.ApplyExtraPath(ctx, env)
+	rc.addGitEnv(*env)
 	if step.getActionModel().Runs.Using.IsNode() {
 		args := nodeActionCommand(rc.node(ctx), container.JoinPath(actionDir, script))
 		common.Logger(ctx).Debugf("executing remote job container: %s", args)
@@ -307,7 +308,7 @@ func execAsDocker(ctx context.Context, step actionStep, stage stepStage, inputs 
 			}
 			file.Close()
 		} else {
-			input.Dockerignore, _ = readSingleFileFromContainerArchive(ctx, rc.JobContainer, contextDir+"/.dockerignore", 1<<20)
+			input.Dockerignore, _ = readFirstContainerFile(ctx, rc.JobContainer, 1<<20, contextDir+"/.dockerignore")
 			buildContext, err := rc.JobContainer.GetContainerArchive(ctx, contextDir+"/.")
 			if err != nil {
 				return err

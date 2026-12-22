@@ -529,6 +529,7 @@ func TestNewJobExecutor(t *testing.T) {
 			switch {
 			case tt.startError != nil:
 				require.ErrorIs(t, err, tt.startError)
+				require.ErrorIs(t, common.JobError(ctx), tt.startError)
 			case tt.cancelOnStart:
 				require.ErrorIs(t, err, context.Canceled)
 			default:
@@ -812,7 +813,7 @@ func TestReadSingleFileFromContainerArchive(t *testing.T) {
 				nil,
 			).Once()
 
-			body, ok := readSingleFileFromContainerArchive(ctx, cm, "/var/run/act/workflow/SUMMARY.md", tt.maxBytes+1)
+			body, ok := readFirstContainerFile(ctx, cm, tt.maxBytes+1, "/var/run/act/workflow/SUMMARY.md")
 			assert.LessOrEqual(t, int64(len(body)), tt.maxBytes+1)
 			body = truncateJobSummary(ctx, body, "/var/run/act/workflow/SUMMARY.md", int(tt.maxBytes), false)
 

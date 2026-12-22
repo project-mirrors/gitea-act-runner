@@ -751,7 +751,7 @@ func (cr *containerReference) create(capAdd, capDrop []string) common.Executor {
 		}
 
 		mounts := make([]mount.Mount, 0)
-		for mountSource, mountTarget := range input.Mounts {
+		for mountTarget, mountSource := range input.Mounts {
 			mounts = append(mounts, mount.Mount{
 				Type:   mount.TypeVolume,
 				Source: mountSource,
@@ -779,6 +779,7 @@ func (cr *containerReference) create(capAdd, capDrop []string) common.Executor {
 		if err := cr.mergeContainerConfigs(ctx, config, hostConfig); err != nil {
 			return err
 		}
+		hostConfig.GroupAdd = append(hostConfig.GroupAdd, socketGroup(input.DaemonSocket)...)
 
 		if len(input.Entrypoint) != 0 {
 			config.Entrypoint = input.Entrypoint

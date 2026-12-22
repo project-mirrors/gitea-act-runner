@@ -6,11 +6,11 @@ package client
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"gitea.com/gitea/runner/act/common"
 	"gitea.com/gitea/runner/internal/pkg/ver"
 
 	"connectrpc.com/connect/v2"
@@ -34,24 +34,11 @@ func NewTransport(endpoint string, tlsConfig *tls.Config) *http.Transport {
 	return transport
 }
 
-func getHTTPClient(endpoint string, tlsConfig *tls.Config, timeout time.Duration, extraHeaders map[string]string) *http.Client {
+func getHTTPClient(endpoint string, tlsConfig *tls.Config, timeout time.Duration) *http.Client {
 	return &http.Client{
-		Transport: NewTransport(endpoint, tlsConfig),
-		Timeout:   timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 { // a custom CheckRedirect replaces net/http's own limit
-				return errors.New("stopped after 10 redirects")
-			}
-			from, to := via[0].URL, req.URL
-			if from.Hostname() != to.Hostname() || from.Scheme == "https" && to.Scheme != "https" {
-				for name, value := range extraHeaders {
-					if req.Header.Get(name) == value {
-						req.Header.Del(name)
-					}
-				}
-			}
-			return nil
-		},
+		Transport:     NewTransport(endpoint, tlsConfig),
+		Timeout:       timeout,
+		CheckRedirect: common.CheckCredentialRedirect,
 	}
 }
 
@@ -62,7 +49,7 @@ func New(endpoint string, tlsConfig *tls.Config, uuid, token string, timeout tim
 	baseURL := strings.TrimRight(endpoint, "/") + "/api/actions"
 
 	opts = append([]connecthttp.Option{connecthttp.WithReadMaxBytes(0)}, opts...)
-	rpcClient := connect.NewClient(connecthttp.NewTransport(getHTTPClient(endpoint, tlsConfig, timeout, extraHeaders), baseURL, opts...), func(next connect.ClientFunc) connect.ClientFunc {
+	rpcClient := connect.NewClient(connecthttp.NewTransport(getHTTPClient(endpoint, tlsConfig, timeout), baseURL, opts...), func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			info, _ := connect.CallInfoForClientContext(ctx)
 			for name, value := range extraHeaders {
