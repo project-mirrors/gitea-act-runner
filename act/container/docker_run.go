@@ -642,6 +642,9 @@ func (cr *containerReference) mergeContainerConfigs(ctx context.Context, config 
 	if err != nil {
 		return invalidRunnerOptions(err)
 	}
+	if flags.Changed("user") {
+		cr.input.DaemonSocket = "" // a user the runner enforces gets only the groups it names
+	}
 	runner := *copts
 	// For Gitea, checked here because the parse below is what would read those files
 	if err := applyWorkflowOptions(flags, &runner, cr.input.WorkflowOptions, hostConfig.Privileged, logger); err != nil {

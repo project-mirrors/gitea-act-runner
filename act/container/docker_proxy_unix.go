@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -23,10 +24,13 @@ func socketGroup(socket string) []string {
 	if unix.Stat(socket, &stat) != nil {
 		return nil
 	}
-	if stat.Uid != 0 {
-		return []string{"0"} // containers of a rootless daemon see its user as root
+	if stat.Uid == 0 {
+		return []string{strconv.Itoa(int(stat.Gid))}
 	}
-	return []string{strconv.Itoa(int(stat.Gid))}
+	if docker, err := user.LookupGroup("docker"); err == nil && int(stat.Gid) != os.Getgid() {
+		return []string{docker.Gid} // stat has the id a rootless daemon maps it to
+	}
+	return []string{"0"}
 }
 
 func copyDockerSocketPermissions(daemonSocket, socket string, info os.FileInfo) error {
@@ -52,9 +56,9 @@ func copyDockerSocketPermissions(daemonSocket, socket string, info os.FileInfo) 
 	acl, err := binary.Append(binary.LittleEndian.AppendUint32(nil, 2), binary.LittleEndian, []struct {
 		tag, perm uint16
 		id        uint32
-	}{{1, owner, math.MaxUint32}, {4, group, math.MaxUint32}, {8, group, stat.Gid}, {16, group | other, math.MaxUint32}, {32, other, math.MaxUint32}})
+	}{{1, owner, math.MaxUint32}, {4, other, math.MaxUint32}, {8, group, stat.Gid}, {16, group | other, math.MaxUint32}, {32, other, math.MaxUint32}})
 	if err != nil {
 		return err
 	}
-	return unix.Setxattr(socket, "system.posix_acl_access", acl, 0) // names the group a rootless runner cannot chown to, its own is root in containers
+	return unix.Setxattr(socket, "system.posix_acl_access", acl, 0) // names the group a rootless runner cannot chown to, its own group keeps what others had
 }

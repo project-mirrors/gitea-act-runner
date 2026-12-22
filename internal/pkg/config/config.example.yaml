@@ -300,6 +300,7 @@ container:
   # If it's empty, runner will find an available docker host automatically.
   # If it's "-", runner will find an available docker host automatically, but won't mount it into the job and action containers.
   # If it's not empty or "-", the specified docker host will be used. An error will be returned if it doesn't work.
+  # Jobs that do not run as root can use the mounted docker host too, unless `options` sets --user.
   #docker_host: ""
   # Pull docker image(s) even if already present.
   # Defaults to false when the key is omitted.
