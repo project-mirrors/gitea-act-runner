@@ -181,7 +181,6 @@ func runActionScript(ctx context.Context, step actionStep, actionDir, script str
 	rc := step.getRunContext()
 	env := step.getEnv()
 	rc.ApplyExtraPath(ctx, env)
-	rc.addGitEnv(*env)
 	if step.getActionModel().Runs.Using.IsNode() {
 		args := nodeActionCommand(rc.node(ctx), container.JoinPath(actionDir, script))
 		common.Logger(ctx).Debugf("executing remote job container: %s", args)
@@ -297,7 +296,7 @@ func execAsDocker(ctx context.Context, step actionStep, stage stepStage, inputs 
 			Stdout:     common.NewLineWriter(rawLogLine(ctx)),
 		}
 		if isRemote {
-			unlock, err := git.AcquireCloneLock(ctx, remote.actionDir) // held across the whole build, the daemon drains contextDir lazily
+			unlock, err := git.AcquireCloneReadLock(ctx, remote.actionDir) // held across the whole build, the daemon drains contextDir lazily
 			if err != nil {
 				return err
 			}
@@ -308,7 +307,7 @@ func execAsDocker(ctx context.Context, step actionStep, stage stepStage, inputs 
 			}
 			file.Close()
 		} else {
-			input.Dockerignore, _ = readFirstContainerFile(ctx, rc.JobContainer, 1<<20, contextDir+"/.dockerignore")
+			input.Dockerignore = readFirstContainerFile(ctx, rc.JobContainer, 1<<20, contextDir+"/.dockerignore")
 			buildContext, err := rc.JobContainer.GetContainerArchive(ctx, contextDir+"/.")
 			if err != nil {
 				return err

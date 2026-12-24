@@ -53,7 +53,6 @@ func AcquireCloneLock(ctx context.Context, dir string) (func(), error) {
 	return acquireCloneLock(ctx, dir, lock.TryLock)
 }
 
-// AcquireCloneReadLock is exclusive too where no lock file can be created.
 func AcquireCloneReadLock(ctx context.Context, dir string) (func(), error) {
 	return acquireCloneLock(ctx, dir, lock.TryRLock)
 }

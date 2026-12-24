@@ -71,8 +71,7 @@ type RunContext struct {
 	runsOn              []string
 	containerSpec       model.ContainerSpec // container:, resolved once with platformImage
 	containerEnv        yaml.Node           // container.env of the kept containerSpec, decoded once the job env resolves
-	defaultEnv          map[string]string   // ImageOS and the runner CA's NODE_EXTRA_CA_CERTS, beneath any env the job sets
-	gitEnv              map[string]string   // makes git trust the runner CA for the instance
+	defaultEnv          map[string]string   // ImageOS and the runner CA for Node.js and git, beneath any env the job sets
 	JobName             string
 	ActionPath          string
 	Parent              *RunContext
@@ -350,8 +349,8 @@ func (rc *RunContext) runnerEnv(ctx context.Context) []string {
 	ext := container.LinuxContainerEnvironmentExtensions{}
 	runnerContext := ext.GetRunnerContext(ctx)
 	runnerContext["tool_cache"] = rc.toolCache(container.DefaultToolCache)
-	if rc.IsHostEnv() {
-		runnerContext["temp"] = "/tmp" // the job's own would keep files of root that the runner cannot delete
+	if hostEnv, ok := rc.JobContainer.(*container.HostEnvironment); ok {
+		runnerContext["temp"] = hostEnv.TmpDir
 	}
 
 	env := make([]string, 0, len(runnerContext))
@@ -1233,7 +1232,7 @@ func (rc *RunContext) copyWorkflowFiles(extra ...*container.FileEntry) common.Ex
 		imageOS, set := imageEnv["ImageOS"]
 		if !set {
 			if !rc.kubernetes { // a pod reports its release through its startup probe
-				osRelease, _ := readFirstContainerFile(ctx, rc.JobContainer, 64<<10, "/usr/lib/os-release", "/etc/os-release") // the archive skips symlinks, as /etc's is on Ubuntu
+				osRelease := readFirstContainerFile(ctx, rc.JobContainer, 64<<10, "/usr/lib/os-release", "/etc/os-release") // the archive skips symlinks, as /etc's is on Ubuntu
 				imageOS = container.ImageOSFromOSRelease(string(osRelease))
 			}
 			imageOS = cmp.Or(imageOS, imageOSFromImage(rc.platformImage))
@@ -1259,20 +1258,13 @@ func (rc *RunContext) copyWorkflowFiles(extra ...*container.FileEntry) common.Ex
 				rc.defaultEnv["NODE_EXTRA_CA_CERTS"] = actPath + "/ca.crt"
 			}
 			if _, set := imageEnv["GIT_CONFIG_COUNT"]; !set && !rc.kubernetes { // a pod does not report its image's env
-				if systemCAs, ok := readFirstContainerFile(ctx, rc.JobContainer, 4<<20, "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/cert.pem"); ok {
-					files = append(files, &container.FileEntry{Name: "ca-bundle.crt", Mode: 0o644, Body: string(systemCAs) + "\n" + string(ca)})
-					rc.gitEnv = git.ConfigEnv("http." + withHTTPS(strings.TrimRight(rc.Config.GitHubInstance, "/")) + "/.sslCAInfo=" + actPath + "/ca-bundle.crt")
-				}
+				systemCAs := readFirstContainerFile(ctx, rc.JobContainer, 4<<20, "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/cert.pem")
+				files = append(files, &container.FileEntry{Name: "ca-bundle.crt", Mode: 0o644, Body: string(systemCAs) + "\n" + string(ca)})
+				runnerOS, _ := rc.JobContainer.GetRunnerContext(ctx)["os"].(string)
+				maps0.Copy(rc.defaultEnv, git.ConfigEnv(git.SSLConfig("http."+withHTTPS(strings.TrimRight(rc.Config.GitHubInstance, "/"))+"/.", "", "", actPath+"/ca-bundle.crt", runnerOS)...))
 			}
 		}
 		return rc.JobContainer.Copy(rc.JobContainer.GetActPath()+"/", files...)(ctx)
-	}
-}
-
-// addGitEnv leaves env alone where it already configures git, the numbered variables cannot be merged.
-func (rc *RunContext) addGitEnv(env map[string]string) {
-	if _, set := env["GIT_CONFIG_COUNT"]; !set {
-		maps0.Copy(env, rc.topLevelRunContext().gitEnv)
 	}
 }
 

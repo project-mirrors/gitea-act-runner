@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"gitea.com/gitea/runner/act/common"
 	"gitea.com/gitea/runner/internal/pkg/ver"
 
 	pingv1 "gitea.dev/actionslib/ping/v1"
@@ -19,27 +20,19 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestGetHTTPClientUsesProxyFromEnvironment(t *testing.T) {
+func TestNewTransport(t *testing.T) {
 	t.Setenv("HTTP_PROXY", "http://proxy.example.com:8080")
-
-	client := getHTTPClient("http://gitea.example.com", nil, time.Minute)
-	require.Equal(t, time.Minute, client.Timeout)
-	transport, ok := client.Transport.(*http.Transport)
-	require.True(t, ok)
+	tlsConfig := &tls.Config{}
+	require.Same(t, tlsConfig, NewTransport("https://gitea.example.com", tlsConfig).TLSClientConfig)
+	transport := NewTransport("http://gitea.example.com", tlsConfig)
+	require.Nil(t, transport.TLSClientConfig)
 
 	req, err := http.NewRequest(http.MethodGet, "http://gitea.example.com/api/actions/ping", nil)
 	require.NoError(t, err)
 
 	proxyURL, err := transport.Proxy(req)
 	require.NoError(t, err)
-	require.NotNil(t, proxyURL)
 	require.Equal(t, "http://proxy.example.com:8080", proxyURL.String())
-}
-
-func TestNewTransportAppliesTLSConfigOnlyToHTTPS(t *testing.T) {
-	tlsConfig := &tls.Config{}
-	require.Same(t, tlsConfig, NewTransport("https://gitea.example.com", tlsConfig).TLSClientConfig)
-	require.Nil(t, NewTransport("http://gitea.example.com", tlsConfig).TLSClientConfig)
 }
 
 func TestNewSetsBaseURLAndHeaders(t *testing.T) {
@@ -134,7 +127,8 @@ func TestNewRedirectsOnlyWithinHost(t *testing.T) {
 			require.Equal(t, "the-token", gotHeaders.Get(protocol.TokenHeader), origin.URL)
 			require.Equal(t, "proxy-token", gotHeaders.Get("X-Proxy-Token"), origin.URL)
 		} else {
-			require.ErrorContains(t, err, "refusing to send credentials to "+tc.url, origin.URL)
+			require.ErrorIs(t, err, common.ErrCredentialRedirect, origin.URL)
+			require.ErrorContains(t, err, tc.url, origin.URL)
 			require.Nil(t, gotHeaders, origin.URL)
 		}
 	}

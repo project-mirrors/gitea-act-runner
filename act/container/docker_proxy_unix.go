@@ -53,12 +53,9 @@ func copyDockerSocketPermissions(daemonSocket, socket string, info os.FileInfo) 
 		return groupErr
 	}
 	owner, group, other := mode>>6, mode>>3&7, mode&7
-	acl, err := binary.Append(binary.LittleEndian.AppendUint32(nil, 2), binary.LittleEndian, []struct {
+	acl, _ := binary.Append(binary.LittleEndian.AppendUint32(nil, 2), binary.LittleEndian, []struct {
 		tag, perm uint16
 		id        uint32
 	}{{1, owner, math.MaxUint32}, {4, other, math.MaxUint32}, {8, group, stat.Gid}, {16, group | other, math.MaxUint32}, {32, other, math.MaxUint32}})
-	if err != nil {
-		return err
-	}
 	return unix.Setxattr(socket, "system.posix_acl_access", acl, 0) // names the group a rootless runner cannot chown to, its own group keeps what others had
 }

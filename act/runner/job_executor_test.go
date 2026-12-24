@@ -813,11 +813,10 @@ func TestReadSingleFileFromContainerArchive(t *testing.T) {
 				nil,
 			).Once()
 
-			body, ok := readFirstContainerFile(ctx, cm, tt.maxBytes+1, "/var/run/act/workflow/SUMMARY.md")
+			body := readFirstContainerFile(ctx, cm, tt.maxBytes+1, "/var/run/act/workflow/SUMMARY.md")
 			assert.LessOrEqual(t, int64(len(body)), tt.maxBytes+1)
 			body = truncateJobSummary(ctx, body, "/var/run/act/workflow/SUMMARY.md", int(tt.maxBytes), false)
 
-			assert.True(t, ok)
 			assert.Equal(t, []byte(tt.want), body)
 			assert.LessOrEqual(t, int64(len(body)), tt.maxBytes)
 			if strings.HasSuffix(tt.want, jobSummaryTruncationMarker) {

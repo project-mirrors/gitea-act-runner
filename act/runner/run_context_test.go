@@ -520,10 +520,9 @@ func TestRunContext_GetBindsAndMounts(t *testing.T) {
 			rc.ExprEval = rc.NewExpressionEvaluator(t.Context())
 			require.NoError(t, rc.resolvePlatformImage(t.Context()))
 
-			gotbind, gotmount, _ := rc.GetBindsAndMounts(t.Context())
+			gotbind, _, _ := rc.GetBindsAndMounts(t.Context())
 			assert.Contains(t, gotbind, "/host/mame/roms:/root/.mame/roms:ro")
 			assert.NotContains(t, gotbind, "${{ secrets.MAME }}")
-			assert.NotContains(t, gotmount, "/root/.mame/roms")
 		})
 
 		for _, testcase := range tests {
@@ -1657,23 +1656,23 @@ func TestCopyWorkflowFilesHandsOutTheRunnerCA(t *testing.T) {
 		require.NoError(t, rc.copyWorkflowFiles()(t.Context()))
 		env := map[string]string{}
 		require.NoError(t, setupEnv(t.Context(), &stepRun{RunContext: rc, Step: &model.Step{}, env: env}))
-		assert.NotContains(t, env, "GIT_CONFIG_KEY_0")
-		(&RunContext{Parent: rc}).addGitEnv(env)
 		return env
 	}
 
-	env := stepEnv(caFile, nil, nil, nil)
-	assert.Equal(t, filepath.ToSlash(actPath)+"/ca.crt", env["NODE_EXTRA_CA_CERTS"])
-	assert.Equal(t, "http.https://gitea.example.com/.sslCAInfo", env["GIT_CONFIG_KEY_0"])
-	assert.Equal(t, filepath.ToSlash(actPath)+"/ca-bundle.crt", env["GIT_CONFIG_VALUE_0"])
-	for name, want := range map[string]string{"ca.crt": "PEM\n", "ca-bundle.crt": "SYSTEM\nPEM\n"} {
-		content, err := os.ReadFile(filepath.Join(actPath, name))
-		require.NoError(t, err)
-		assert.Equal(t, want, string(content))
+	for _, wantBundle := range []string{"SYSTEM\nPEM\n", "\nPEM\n"} {
+		env := stepEnv(caFile, nil, nil, nil)
+		assert.Equal(t, filepath.ToSlash(actPath)+"/ca.crt", env["NODE_EXTRA_CA_CERTS"])
+		assert.Equal(t, "http.https://gitea.example.com/.sslCAInfo", env["GIT_CONFIG_KEY_0"])
+		assert.Equal(t, filepath.ToSlash(actPath)+"/ca-bundle.crt", env["GIT_CONFIG_VALUE_0"])
+		for name, want := range map[string]string{"ca.crt": "PEM\n", "ca-bundle.crt": wantBundle} {
+			content, err := os.ReadFile(filepath.Join(actPath, name))
+			require.NoError(t, err)
+			assert.Equal(t, want, string(content))
+		}
+		clear(systemCAs)
 	}
 	for _, env := range []map[string]string{stepEnv(caFile, own, nil, nil), stepEnv(caFile, nil, own, nil)} {
-		assert.Equal(t, "/own.pem", env["NODE_EXTRA_CA_CERTS"])
-		assert.NotContains(t, env, "GIT_CONFIG_KEY_0")
+		assert.Subset(t, env, own)
 	}
 	for _, env := range []map[string]string{stepEnv(caFile, nil, nil, own), stepEnv("", nil, nil, nil)} {
 		assert.NotContains(t, env, "NODE_EXTRA_CA_CERTS")

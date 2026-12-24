@@ -630,13 +630,13 @@ func isTransientJobSummaryUploadFailure(status int, err error) bool {
 	return err != nil || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status/100 == 5
 }
 
-func readFirstContainerFile(ctx context.Context, env container.ExecutionsEnvironment, maxBytes int64, paths ...string) ([]byte, bool) {
+func readFirstContainerFile(ctx context.Context, env container.ExecutionsEnvironment, maxBytes int64, paths ...string) []byte {
 	for _, p := range paths {
 		if body, ok := readContainerFile(ctx, env, p, func() int64 { return maxBytes }); ok {
-			return body, true
+			return body
 		}
 	}
-	return nil, false
+	return nil
 }
 
 func readContainerFile(ctx context.Context, env container.ExecutionsEnvironment, p string, limit func() int64) ([]byte, bool) {

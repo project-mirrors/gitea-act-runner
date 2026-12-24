@@ -34,14 +34,6 @@ func NewTransport(endpoint string, tlsConfig *tls.Config) *http.Transport {
 	return transport
 }
 
-func getHTTPClient(endpoint string, tlsConfig *tls.Config, timeout time.Duration) *http.Client {
-	return &http.Client{
-		Transport:     NewTransport(endpoint, tlsConfig),
-		Timeout:       timeout,
-		CheckRedirect: common.CheckCredentialRedirect,
-	}
-}
-
 // New returns a new runner client. timeout bounds every RPC: without it a
 // stalled connection parks the reporter for the whole job context, so logs and
 // heartbeats stop together and the task is reaped as a zombie.
@@ -49,7 +41,8 @@ func New(endpoint string, tlsConfig *tls.Config, uuid, token string, timeout tim
 	baseURL := strings.TrimRight(endpoint, "/") + "/api/actions"
 
 	opts = append([]connecthttp.Option{connecthttp.WithReadMaxBytes(0)}, opts...)
-	rpcClient := connect.NewClient(connecthttp.NewTransport(getHTTPClient(endpoint, tlsConfig, timeout), baseURL, opts...), func(next connect.ClientFunc) connect.ClientFunc {
+	httpClient := &http.Client{Transport: NewTransport(endpoint, tlsConfig), Timeout: timeout, CheckRedirect: common.CheckCredentialRedirect}
+	rpcClient := connect.NewClient(connecthttp.NewTransport(httpClient, baseURL, opts...), func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			info, _ := connect.CallInfoForClientContext(ctx)
 			for name, value := range extraHeaders {
